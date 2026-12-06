@@ -62,7 +62,7 @@ One library. One queue. One beautiful player. And **more interesting things to c
 | 🎧 **Full catalog, native UI** | Search, albums, artists, playlists, moods and charts — all SwiftUI. |
 | 🌟 **Real recommendations** | Home feed, radio & autoplay, *"More like…"* and *"Because you liked…"* seeded by what you actually play. |
 | 🏝 **A living notch** | A Dynamic Island for album art + equalizer; hover to a full transport. No notch? Rift draws one. |
-| 👥 **Listen together** | Share a room code and friends anywhere hear what you play, in sync — end-to-end encrypted, no account. Or find Macs nearby. |
+| 👥 **Listen together** | Share a room code and friends anywhere with Rift on their Mac hear what you play, in sync — end-to-end encrypted, no account. Or find Macs nearby. |
 | 🖥 **Desktop widget** | Now Playing on your desktop, with play/pause and skip. |
 | ⬇ **Offline, properly** | Download tracks and keep them; streams cache for instant replay. |
 | 🎤 **Lyrics + AI sing-along** | Synced lyrics; optional AI (on-device Apple Intelligence, or your own API key) rewrites them in a script you can read — same words, so you can sing along. |

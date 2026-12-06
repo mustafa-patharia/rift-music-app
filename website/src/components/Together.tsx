@@ -157,7 +157,7 @@ export default function Together() {
       <p className="eyebrow reveal">New in 1.1</p>
       <h2 className="serif reveal">Listen together.</h2>
       <p className="lede reveal">
-        Start a room, share the code, and friends anywhere hear what you play, in sync to within a couple of
+        Start a room, share the code, and friends anywhere with Rift on their Mac hear what you play, in sync to within a couple of
         seconds. Everyone gathers around the record. React, send a song, or let someone else pick.
       </p>
 
@@ -186,7 +186,7 @@ export default function Together() {
       <div className="together-cols">
         <div className="reveal">
           <h3>Rooms, anywhere</h3>
-          <p>A 12-character code is all it takes. No account and no Rift server: every Mac streams the music itself.</p>
+          <p>A 12-character code is all it takes. Everyone joins from Rift on a Mac; there's no phone version yet. No account and no Rift server: every Mac streams the music itself.</p>
         </div>
         <div className="reveal">
           <h3>Nearby, instantly</h3>
