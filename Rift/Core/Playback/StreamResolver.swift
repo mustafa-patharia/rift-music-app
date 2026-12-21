@@ -46,10 +46,12 @@ struct StreamResolver {
             "--no-playlist", "--no-warnings",
         ]
         proc.arguments! += [
-            // Three lines: URL, duration (seconds), headers (JSON).
+            // Four lines: URL, duration (seconds), headers (JSON), and the
+            // epoch second the URL becomes valid ("NA" when there's no wait).
             "--print", "urls",
             "--print", "%(duration)s",
             "--print", "%(http_headers)j",
+            "--print", "%(available_at)s",
             "https://www.youtube.com/watch?v=\(videoId)",
         ]
         let out = Pipe(), err = Pipe()
@@ -78,8 +80,27 @@ struct StreamResolver {
         }
         let duration = lines.count > 1 ? Double(lines[1]) : nil
         let headers = lines.count > 2 ? parseHeaders(lines[2]) : [:]
+        // YouTube now hands some clients (yt-dlp 2026.12+ defaults to TVHTML5)
+        // stream URLs that 403 until a few seconds after they're issued; yt-dlp
+        // reports that moment as available_at and sleeps for it before its own
+        // downloads. AVPlayer fetches immediately, so a fresh URL failed, the
+        // self-heal re-resolved into the same wait, and the song never played.
+        // Wait here so every caller (play, prefetch, cache, downloads) only
+        // ever sees a URL that already works.
+        if lines.count > 3, let at = Double(lines[3]) {
+            let wait = min(at - Date().timeIntervalSince1970, maxAvailabilityWait)
+            if wait > 0 {
+                Log.resolve.info("\(videoId, privacy: .public) available in \(wait, format: .fixed(precision: 1))s - waiting")
+                try await Task.sleep(nanoseconds: UInt64((wait + availabilityGrace) * 1_000_000_000))
+            }
+        }
         return Resolved(url: url, duration: duration, headers: headers)
     }
+
+    /// Cap on honoring available_at, so a bogus value can't stall playback.
+    private static let maxAvailabilityWait: TimeInterval = 15
+    /// available_at is whole seconds; a little slack avoids a 403 at the edge.
+    private static let availabilityGrace: TimeInterval = 0.5
 
     private static func parseHeaders(_ json: String) -> [String: String] {
         guard let data = json.data(using: .utf8),
