@@ -195,12 +195,18 @@ final class NativePlayer: NSObject, PlaybackSource {
     func beginCrossfade(to track: PlayableTrack) {
         guard #available(macOS 26, *), crossfadePlayer == nil else { return }
         if let fileURL = URL(string: track.id), fileURL.isFileURL {
-            startCrossfade(to: track, url: fileURL, headers: [:])
+            startCrossfade(to: track, url: fileURL, headers: [:], knownDuration: track.duration)
             return
         }
         crossfadeTask = Task { [weak self] in
             guard let self, let cached = await StreamCache.shared.get(track.id) else { return }
-            self.startCrossfade(to: track, url: cached.url, headers: cached.headers)
+            // Same duration rule as the normal load path: track metadata, else
+            // the yt-dlp duration cached with the stream. Without the fallback a
+            // track with no metadata duration (radio/autoplay rows) took
+            // AVPlayer's, which doubles for some m4a, so the controller's
+            // overrun guard waited for the fake end: minutes of silence.
+            self.startCrossfade(to: track, url: cached.url, headers: cached.headers,
+                                knownDuration: track.duration ?? cached.duration)
         }
     }
 
@@ -211,7 +217,8 @@ final class NativePlayer: NSObject, PlaybackSource {
         crossfadePlayer = nil
     }
 
-    private func startCrossfade(to track: PlayableTrack, url: URL, headers: [String: String]) {
+    private func startCrossfade(to track: PlayableTrack, url: URL, headers: [String: String],
+                                knownDuration: TimeInterval?) {
         let item = Self.makeItem(url: url, headers: headers)
         let fadeIn = AVPlayer(playerItem: item)
         fadeIn.volume = 0
@@ -229,11 +236,12 @@ final class NativePlayer: NSObject, PlaybackSource {
                 self.player.volume = startVolume * (1 - progress)
                 fadeIn.volume = progress
             }
-            self?.completeCrossfade(to: track, item: item, newPlayer: fadeIn)
+            self?.completeCrossfade(to: track, item: item, newPlayer: fadeIn, knownDuration: knownDuration)
         }
     }
 
-    private func completeCrossfade(to track: PlayableTrack, item: AVPlayerItem, newPlayer: AVPlayer) {
+    private func completeCrossfade(to track: PlayableTrack, item: AVPlayerItem, newPlayer: AVPlayer,
+                                   knownDuration: TimeInterval?) {
         guard crossfadePlayer === newPlayer else { return }   // canceled mid-flight
         if let obs = timeObserver { player.removeTimeObserver(obs) }
         itemObservers.removeAll()
@@ -245,13 +253,13 @@ final class NativePlayer: NSObject, PlaybackSource {
         triedFresh = false
         crossfadePlayer = nil
         crossfadeTask = nil
-        wireObservers(item, knownDuration: track.duration, into: &itemObservers)
+        wireObservers(item, knownDuration: knownDuration, into: &itemObservers)
         // Trust yt-dlp's metadata duration only — same rule as the normal load
         // path (see setItem/wireObservers). item.duration here may not be
         // ready yet (NaN) or double-reported for some m4a containers; if we
         // don't have the real one, let wireObservers' readyToPlay handler send
         // a validated one once the item actually settles.
-        if let d = track.duration, d > 0 { durationSubject.send(d) }
+        if let d = knownDuration, d > 0 { durationSubject.send(d) }
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
         ) { [weak self] t in
