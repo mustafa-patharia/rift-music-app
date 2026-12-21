@@ -18,6 +18,10 @@ final class PlayerPanelController {
     private let ui: UIState
 
     private var panel: NSPanel?
+    /// Latest show/hide request. hide() fades out and only orders the panel out
+    /// when the fade completes, so isVisible alone can't tell a pill that is
+    /// staying up from one that is on its way out.
+    private var wantsShown = false
     private weak var host: NSWindow?
     private var observers: [NSObjectProtocol] = []
     private var bag = Set<AnyCancellable>()
@@ -192,8 +196,18 @@ final class PlayerPanelController {
             self.panel = p
             self.reposition()
             if p.parent == nil { host.addChildWindow(p, ordered: .above) }
+            // $track fires on every track change, not just play/stop. If the pill
+            // is already up, leave it alone: re-fading it flickers on each song.
+            guard !(self.wantsShown && p.isVisible) else { return }
+            self.wantsShown = true
             p.alphaValue = 0
-            p.makeKeyAndOrderFront(nil)
+            // orderFront, NOT makeKeyAndOrderFront. .nonactivatingPanel only keeps
+            // the APP from activating; a panel that canBecomeKey still takes key
+            // status, so makeKey pulled keyboard focus (the text cursor) out of
+            // whatever app the user was typing in at every track change. The pill
+            // never needs real key status: PlayerPanel.isKeyWindow mirrors the
+            // host for its active look, and a click on it still makes it key.
+            p.orderFront(nil)
             NSAnimationContext.runAnimationGroup { $0.duration = 0.25; p.animator().alphaValue = 1 }
         }
     }
@@ -203,11 +217,14 @@ final class PlayerPanelController {
         DispatchQueue.main.async { [weak self] in
             guard let self, let p = self.panel else { return }
             Log.ui.info("panel hide() running")
+            self.wantsShown = false
             NSAnimationContext.runAnimationGroup {
                 $0.duration = 0.2
                 p.animator().alphaValue = 0
             } completionHandler: { [weak self] in
                 MainActor.assumeIsolated {   // animation completions fire on the main thread
+                    // A show() that landed mid-fade owns the panel now: leave it up.
+                    guard self?.wantsShown != true else { return }
                     self?.host?.removeChildWindow(p)
                     p.orderOut(nil)
                 }
